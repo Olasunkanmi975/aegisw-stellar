@@ -318,7 +318,7 @@ aegisw-stellar/
 
 \### Task 5: Judge Documentation (`README.md` \& `AGENTS.md`) \& Clean-Clone Audit
 
-\- \[ ] Write a crisp, scannable `README.md` containing:
+\- \[x] Write a crisp, scannable `README.md` containing:
 
 &#x20; - What `AegisW` does, who it is for (RWA issuers, anchors, exchanges, corporate/agent treasuries), and why CAP-84 + CAP-87 matters.
 
@@ -328,11 +328,11 @@ aegisw-stellar/
 
 &#x20; - Honest \*\*Security \& Threat Model\*\* section (explicitly explaining Protocol 30 Stage 1 contract-account PQ authorization vs. Stage 2 Ed25519 transaction fee-payer).
 
-\- \[ ] Write `AGENTS.md` with exact setup, build, test, and verification commands for automated judge evaluation.
+\- \[x] Write `AGENTS.md` with exact setup, build, test, and verification commands for automated judge evaluation.
 
-\- \[ ] Perform a clean-clone dry run in `/tmp/aegisw-audit` to confirm a fresh clone builds and runs cleanly.
+\- \[x] Perform a clean-clone dry run in `/tmp/aegisw-audit` to confirm a fresh clone builds and runs cleanly.
 
-\- \[ ] \*\*Verification:\*\* Fresh clone passes `cargo test`, `npm install`, `npm run build`, and starts the UI with one command.
+\- \[x] \*\*Verification:\*\* Fresh clone passes `cargo test`, `npm install`, `npm run build`, and starts the UI with one command.
 
 
 
