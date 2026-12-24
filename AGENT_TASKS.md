@@ -294,7 +294,7 @@ aegisw-stellar/
 
 \### Task 4: Interactive Judge Dashboard \& Agent x402 Gateway (`apps/web`)
 
-\- \[ ] Build a crisp, dark-mode institutional treasury \& AI Agent x402 Gateway dashboard (Vite + React + TypeScript + Tailwind CSS) that works out-of-the-box on \*\*Stellar Testnet\*\* with zero wallet extension friction (plus optional Freighter/Varial support):
+\- \[x] Build a crisp, dark-mode institutional treasury \& AI Agent x402 Gateway dashboard (Vite + React + TypeScript + Tailwind CSS) that works out-of-the-box on \*\*Stellar Testnet\*\* with zero wallet extension friction (plus optional Freighter/Varial support):
 
 &#x20; - \*\*One-Click Demo Sandbox:\*\* Auto-generates or loads an ephemeral Testnet fee-payer funded via Friendbot, plus browser-generated master Ed25519 key, per-sub-account AI agent Ed25519 session keys, and FIPS 204 ML-DSA-65 post-quantum keypair (or connects to the pre-deployed demo vault).
 
@@ -312,7 +312,7 @@ aegisw-stellar/
 
 &#x20; - \*\*Panel 4 — Live Telemetry Drawer:\*\* Real-time comparison card of Classical Ed25519 vs. CAP-87 ML-DSA-65 (public key bytes: `32 B` vs `1,952 B` stored as `32 B` SHA-256 commitment; signature bytes: `64 B` vs `3,309 B`; live simulated CPU instructions from Soroban RPC; live rolling window spend meter).
 
-\- \[ ] \*\*Verification:\*\* `npm run build` succeeds with zero TypeScript errors, and `npm run dev` launches cleanly with all flows (including the live HTTP 402 Agent x402 Gateway endpoint) working against live Stellar Testnet.
+\- \[x] \*\*Verification:\*\* `npm run build` succeeds with zero TypeScript errors, and `npm run dev` launches cleanly with all flows (including the live HTTP 402 Agent x402 Gateway endpoint) working against live Stellar Testnet.
 
 
 

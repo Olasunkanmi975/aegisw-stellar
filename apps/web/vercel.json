@@ -1,0 +1,5 @@
+{
+  "buildCommand": "cd ../.. && npm run build:sdk && npm run build:web",
+  "outputDirectory": "dist",
+  "framework": "vite"
+}
