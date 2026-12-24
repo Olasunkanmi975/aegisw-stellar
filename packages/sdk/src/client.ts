@@ -133,10 +133,17 @@ export async function fundWithFriendbot(
   const res = await fetch(`${friendbotUrl}?addr=${encodeURIComponent(publicKey)}`);
   if (!res.ok) {
     const body = await res.text();
-    // Ignore already-funded account responses on repeated runs.
-    if (!body.includes("createAccountAlreadyExist")) {
-      throw new Error(`Friendbot funding failed (${res.status}): ${body}`);
+    const lower = body.toLowerCase();
+    // Ignore already-funded account responses on repeated runs or pre-funded accounts.
+    if (
+      res.status === 400 &&
+      (lower.includes("createaccountalreadyexist") ||
+        lower.includes("already funded") ||
+        lower.includes("already exists"))
+    ) {
+      return;
     }
+    throw new Error(`Friendbot funding failed (${res.status}): ${body}`);
   }
 }
 
@@ -587,7 +594,7 @@ export class AegisWClient {
       pqPkHash,
       pqPkHashHex: bytesToHex(pqPkHash),
       defaultHotLimit: BigInt(native.default_hot_limit),
-      pqOnlyMode: Boolean(native.pq_only_mode),
+      pqOnlyMode: native.pq_only_mode === true,
     };
   }
 

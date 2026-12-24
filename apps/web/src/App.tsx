@@ -213,9 +213,16 @@ export default function App() {
     setErrorBanner(null);
     setPendingEscalation(null);
     setLastSignal(null);
+    // Clear any stale vault / lockdown state immediately before provisioning.
+    clearSavedSandbox();
+    setConfig(null);
+    setPolicy(null);
+    setSubBalance(0n);
+    setWindowSpent(0n);
     try {
       const result = await spinUpFreshSandboxVault(rpcUrl, (msg) => setStatusMessage(msg));
       setSandbox(result.hydrated);
+      setConfig(result.initialConfig);
       setSubIdInput(String(result.hydrated.session.subId));
       setWireEvents((prev) => [...result.events, ...prev].slice(0, 40));
       setTelemetry((prev) => ({
@@ -424,27 +431,45 @@ export default function App() {
               },
       });
 
-      const paymentSigObj = {
-        x402Version: 2,
-        subId: signedPayload.subId,
-        authTier: signedPayload.authTier,
-        vaultContractId: signedPayload.vaultContractId,
-        signatureExpirationLedger: signedPayload.signatureExpirationLedger,
-        pass1CpuInstructions: signedPayload.pass1CpuInstructions,
-        authEntryXdr: signedPayload.authEntryXdr,
+      const compactPaymentSigObj = {
+        s: signedPayload.subId,
+        t: signedPayload.authTier,
+        v: signedPayload.vaultContractId,
+        e: signedPayload.signatureExpirationLedger,
+        p: signedPayload.pass1CpuInstructions,
+        x: signedPayload.authEntryXdr,
       };
-      const paymentSigHeader = encodeBrowserBase64Json(paymentSigObj);
+      const paymentSigHeader = encodeBrowserBase64Json(compactPaymentSigObj);
 
-      // Step C: Retry GET with PAYMENT-SIGNATURE header -> Facilitator sponsors & settles on Testnet
+      // Step C: Retry with PAYMENT-SIGNATURE header (automatic POST fallback if edge proxy returns HTTP 431 for ~10 KB ML-DSA-65 Hybrid header)
       setStatusMessage(
         `Submitting PAYMENT-SIGNATURE (${authMode}, ${signedPayload.signatureBytes.toLocaleString()} B) to x402 Facilitator → Stellar Testnet...`,
       );
-      const retryRes = await fetch(endpoint, {
-        method: "GET",
-        headers: {
-          "PAYMENT-SIGNATURE": paymentSigHeader,
-        },
-      });
+      let retryRes: Response;
+      let transportNote = "GET + PAYMENT-SIGNATURE header";
+      try {
+        retryRes = await fetch(endpoint, {
+          method: "GET",
+          headers: {
+            "PAYMENT-SIGNATURE": paymentSigHeader,
+          },
+        });
+        if (retryRes.status === 431) {
+          transportNote = "POST body fallback (edge proxy 431 on large ML-DSA-65 header)";
+          retryRes = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paymentSignature: paymentSigHeader }),
+          });
+        }
+      } catch {
+        transportNote = "POST body fallback (header transport error)";
+        retryRes = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentSignature: paymentSigHeader }),
+        });
+      }
       const retryBody = (await retryRes.json()) as Record<string, unknown>;
 
       if (retryRes.status === 200) {
@@ -469,10 +494,11 @@ export default function App() {
           explorerUrl: decodedResp.explorerUrl,
           headers: {
             "PAYMENT-SIGNATURE (summary)": {
-              subId: paymentSigObj.subId,
-              authTier: paymentSigObj.authTier,
+              subId: signedPayload.subId,
+              authTier: signedPayload.authTier,
               headerChars: paymentSigHeader.length,
               signatureBytes: signedPayload.signatureBytes,
+              transport: transportNote,
             },
             "PAYMENT-RESPONSE": decodedResp,
           },
@@ -516,8 +542,8 @@ export default function App() {
         authMode,
         headers: {
           "PAYMENT-SIGNATURE (rejected)": {
-            subId: paymentSigObj.subId,
-            authTier: paymentSigObj.authTier,
+            subId: signedPayload.subId,
+            authTier: signedPayload.authTier,
             signatureBytes: signedPayload.signatureBytes,
           },
         },
@@ -584,6 +610,7 @@ export default function App() {
         pqOnlyCpu: res.cpuInstructions,
         lastUpdatedLabel: `Live Q-Day ${engage ? "Lockdown" : "Lift"} (${new Date().toLocaleTimeString()})`,
       }));
+      setConfig((prev) => (prev ? { ...prev, pqOnlyMode: engage } : prev));
       setMilestones((m) => ({ ...m, qdayTested: true }));
       await refreshSandboxOnChain(sandbox, activeSubId);
       setStatusMessage(
@@ -663,7 +690,7 @@ export default function App() {
     windowLimit > 0n
       ? Math.min(100, Number((windowSpent * 100n) / windowLimit))
       : 0;
-  const isLockedDown = Boolean(config?.pqOnlyMode);
+  const isLockedDown = config?.pqOnlyMode === true;
 
   return (
     <div className="min-h-screen pb-14">
@@ -1207,7 +1234,7 @@ export default function App() {
                           : "border border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                       }`}
                     >
-                      {isLockedDown ? "PQ-ONLY LOCKDOWN ACTIVE" : "STANDBY · HYBRID ACTIVE"}
+                      {isLockedDown ? "Q-DAY LOCKDOWN (PQ-Only)" : "ACTIVE (Hot Lane + Hybrid)"}
                     </span>
                   </div>
 

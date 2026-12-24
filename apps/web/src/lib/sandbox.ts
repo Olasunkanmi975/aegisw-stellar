@@ -120,6 +120,14 @@ export function hydrateSandbox(session: SandboxSession): HydratedSandbox {
 
 export interface SpinUpResult {
   hydrated: HydratedSandbox;
+  initialConfig: {
+    ed25519Pk: Uint8Array;
+    ed25519PkHex: string;
+    pqPkHash: Uint8Array;
+    pqPkHashHex: string;
+    defaultHotLimit: bigint;
+    pqOnlyMode: boolean;
+  };
   events: WireEvent[];
   lastHybridTx: VaultTxResult;
 }
@@ -128,6 +136,9 @@ export async function spinUpFreshSandboxVault(
   rpcUrl: string = TESTNET_RPC_URL,
   onStatus?: (stepText: string) => void,
 ): Promise<SpinUpResult> {
+  // Always clear any stale localStorage sandbox / lockdown state before provisioning a new vault.
+  clearSavedSandbox();
+
   const events: WireEvent[] = [];
   const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const nowStr = () => new Date().toLocaleTimeString();
@@ -262,8 +273,17 @@ export async function spinUpFreshSandboxVault(
   };
   saveSandbox(session);
 
+  const masterPkBytes = new Uint8Array(masterEd.rawPublicKey());
   return {
     hydrated: hydrateSandbox(session),
+    initialConfig: {
+      ed25519Pk: masterPkBytes,
+      ed25519PkHex: bytesToHex(masterPkBytes),
+      pqPkHash: pqKeypair.commitment,
+      pqPkHashHex: pqKeypair.commitmentHex,
+      defaultHotLimit: windowLimitStroops,
+      pqOnlyMode: false,
+    },
     events,
     lastHybridTx: policyTx,
   };

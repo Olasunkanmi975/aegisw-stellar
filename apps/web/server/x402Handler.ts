@@ -1,15 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Keypair, Networks } from "@stellar/stellar-sdk";
+import { Keypair, Networks, rpc } from "@stellar/stellar-sdk";
 import {
   AEGISW_PQ_CONTEXT_STRING,
   AegisWClient,
+  TESTNET_FRIENDBOT_URL,
   TESTNET_NATIVE_XLM_SAC,
   TESTNET_RPC_URL,
   VaultSimulationError,
   type VaultAuthSigner,
   deriveSubAccountAddress,
   ensureBaseContractId,
-  fundWithFriendbot,
   stroopsToXlm,
 } from "@aegisw/sdk";
 
@@ -40,31 +40,82 @@ const TIERS: Record<SignalTier, TierConfig> = {
   },
 };
 
-export interface X402PaymentSignatureHeader {
+export interface X402PaymentSignaturePayload {
   x402Version?: number;
-  subId: string;
-  authTier: VaultAuthSigner["mode"];
-  vaultContractId: string;
-  signatureExpirationLedger: number;
+  subId?: string;
+  authTier?: VaultAuthSigner["mode"];
+  vaultContractId?: string;
+  signatureExpirationLedger?: number;
   pass1CpuInstructions?: number;
-  authEntryXdr: string;
+  authEntryXdr?: string;
+  // Compact single-char aliases to keep HTTP headers minimal for 5.3 KB ML-DSA-65 Hybrid proofs
+  s?: string;
+  t?: VaultAuthSigner["mode"];
+  v?: string;
+  e?: number;
+  p?: number;
+  x?: string;
 }
 
-let cachedFacilitatorPromise: Promise<Keypair> | null = null;
+let cachedEphemeralFacilitator: Keypair | null = null;
+const confirmedFundedAccounts = new Set<string>();
 
-async function getFacilitatorKeypair(): Promise<Keypair> {
-  if (!cachedFacilitatorPromise) {
-    cachedFacilitatorPromise = (async () => {
-      const envSecret = process.env.FACILITATOR_SECRET_KEY?.trim();
-      const kp = envSecret ? Keypair.fromSecret(envSecret) : Keypair.random();
-      await fundWithFriendbot(kp.publicKey());
-      return kp;
-    })().catch((err) => {
-      cachedFacilitatorPromise = null;
-      throw err;
-    });
+/**
+ * Synchronously derives the facilitator keypair without making any network calls.
+ * Ensures unpaid HTTP 402 quote responses NEVER hit Friendbot or throw 500s.
+ */
+function getFacilitatorKeypairSync(): Keypair {
+  const envSecret = process.env.FACILITATOR_SECRET_KEY?.trim();
+  if (envSecret) {
+    return Keypair.fromSecret(envSecret);
   }
-  return cachedFacilitatorPromise;
+  if (!cachedEphemeralFacilitator) {
+    cachedEphemeralFacilitator = Keypair.random();
+  }
+  return cachedEphemeralFacilitator;
+}
+
+/**
+ * Ensures the facilitator account exists on Stellar Testnet right before settlement.
+ * Checks `server.getAccount(publicKey)` first and only calls Friendbot if missing,
+ * treating HTTP 400 "already funded" / "createAccountAlreadyExist" as success.
+ */
+async function ensureFacilitatorFunded(kp: Keypair, rpcUrl: string): Promise<void> {
+  const pub = kp.publicKey();
+  if (confirmedFundedAccounts.has(pub)) {
+    return;
+  }
+
+  const server = new rpc.Server(rpcUrl);
+  try {
+    await server.getAccount(pub);
+    confirmedFundedAccounts.add(pub);
+    return;
+  } catch {
+    // Account not found yet on Testnet — fund once via Friendbot.
+  }
+
+  const friendbotUrl =
+    process.env.STELLAR_FRIENDBOT_URL ||
+    process.env.VITE_STELLAR_FRIENDBOT_URL ||
+    TESTNET_FRIENDBOT_URL;
+
+  const res = await fetch(`${friendbotUrl}?addr=${encodeURIComponent(pub)}`);
+  if (!res.ok) {
+    const body = await res.text();
+    const lower = body.toLowerCase();
+    if (
+      res.status === 400 &&
+      (lower.includes("already funded") ||
+        lower.includes("createaccountalreadyexist") ||
+        lower.includes("already exists"))
+    ) {
+      confirmedFundedAccounts.add(pub);
+      return;
+    }
+    throw new Error(`Friendbot funding failed (${res.status}): ${body}`);
+  }
+  confirmedFundedAccounts.add(pub);
 }
 
 function encodeBase64Json(obj: unknown): string {
@@ -76,10 +127,30 @@ function decodeBase64Json<T>(headerValue: string): T {
   return JSON.parse(json) as T;
 }
 
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  // Support pre-parsed req.body (Vercel Node runtime) as well as raw IncomingMessage streams (Vite dev).
+  const maybePreparsed = (req as IncomingMessage & { body?: unknown }).body;
+  if (maybePreparsed && typeof maybePreparsed === "object") {
+    return maybePreparsed as Record<string, unknown>;
+  }
+  if (typeof maybePreparsed === "string" && maybePreparsed.trim()) {
+    return JSON.parse(maybePreparsed) as Record<string, unknown>;
+  }
+
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  if (chunks.length === 0) return null;
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return null;
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
 function setCommonHeaders(res: ServerResponse) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, PAYMENT-SIGNATURE");
   res.setHeader("Access-Control-Expose-Headers", "PAYMENT-REQUIRED, PAYMENT-RESPONSE");
   res.setHeader("Cache-Control", "no-store");
@@ -234,9 +305,9 @@ export async function handleX402SignalRequest(
     return;
   }
 
-  if (req.method !== "GET") {
+  if (req.method !== "GET" && req.method !== "POST") {
     res.statusCode = 405;
-    res.end(JSON.stringify({ error: "Method Not Allowed. Use GET." }));
+    res.end(JSON.stringify({ error: "Method Not Allowed. Use GET or POST." }));
     return;
   }
 
@@ -260,9 +331,11 @@ export async function handleX402SignalRequest(
       DEFAULT_VERIFIED_CONTRACT_ID;
     const requestedVault = url.searchParams.get("vault")?.trim() || defaultVault;
     const vaultContractId = ensureBaseContractId(requestedVault);
-    const rpcUrl = process.env.STELLAR_RPC_URL || process.env.VITE_STELLAR_RPC_URL || TESTNET_RPC_URL;
+    const rpcUrl =
+      process.env.STELLAR_RPC_URL || process.env.VITE_STELLAR_RPC_URL || TESTNET_RPC_URL;
 
-    const facilitator = await getFacilitatorKeypair();
+    // Derive facilitator payTo synchronously — ZERO network or Friendbot calls for 402 quotes.
+    const facilitator = getFacilitatorKeypairSync();
     const payTo = facilitator.publicKey();
     const resourceUrl = `${url.pathname}?tier=${tierCfg.tier}`;
 
@@ -275,10 +348,30 @@ export async function handleX402SignalRequest(
     const paymentRequiredB64 = encodeBase64Json(paymentRequired);
 
     const paymentSigRaw = req.headers["payment-signature"];
-    const paymentSigHeader = Array.isArray(paymentSigRaw) ? paymentSigRaw[0] : paymentSigRaw;
+    let paymentSigHeader = Array.isArray(paymentSigRaw) ? paymentSigRaw[0] : paymentSigRaw;
+    let parsedSig: X402PaymentSignaturePayload | null = null;
 
-    // 1. Unpaid request -> HTTP 402 Payment Required with spec-compliant x402 v2 header
-    if (!paymentSigHeader) {
+    if (!paymentSigHeader && req.method === "POST") {
+      // Optional POST body fallback for large ~5.3 KB ML-DSA-65 Hybrid proofs on strict edge proxies.
+      try {
+        const body = await readJsonBody(req);
+        if (body) {
+          if (typeof body.paymentSignature === "string") {
+            paymentSigHeader = body.paymentSignature;
+          } else {
+            parsedSig = body as X402PaymentSignaturePayload;
+          }
+        }
+      } catch {
+        res.statusCode = 400;
+        res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
+        res.end(JSON.stringify({ error: "Invalid JSON body in POST /api/x402/signal" }));
+        return;
+      }
+    }
+
+    // 1. Unpaid request -> IMMEDIATELY return HTTP 402 Payment Required (no Friendbot calls!).
+    if (!paymentSigHeader && !parsedSig) {
       res.statusCode = 402;
       res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
       res.end(
@@ -293,18 +386,25 @@ export async function handleX402SignalRequest(
       return;
     }
 
-    // 2. Paid retry -> decode PAYMENT-SIGNATURE, verify auth entry, run Pass 2 enforce sim, sponsor & submit
-    let parsedSig: X402PaymentSignatureHeader;
-    try {
-      parsedSig = decodeBase64Json<X402PaymentSignatureHeader>(paymentSigHeader);
-    } catch {
-      res.statusCode = 400;
-      res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
-      res.end(JSON.stringify({ error: "Invalid Base64-JSON in PAYMENT-SIGNATURE header" }));
-      return;
+    // 2. Paid retry -> decode PAYMENT-SIGNATURE (supporting both full and compact keys).
+    if (!parsedSig && paymentSigHeader) {
+      try {
+        parsedSig = decodeBase64Json<X402PaymentSignaturePayload>(paymentSigHeader);
+      } catch {
+        res.statusCode = 400;
+        res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
+        res.end(JSON.stringify({ error: "Invalid Base64-JSON in PAYMENT-SIGNATURE header" }));
+        return;
+      }
     }
 
-    if (!parsedSig.authEntryXdr || !parsedSig.subId || !parsedSig.authTier) {
+    const subIdStr = parsedSig?.subId ?? parsedSig?.s;
+    const authTier = parsedSig?.authTier ?? parsedSig?.t;
+    const authEntryXdr = parsedSig?.authEntryXdr ?? parsedSig?.x;
+    const pass1CpuInstructions = parsedSig?.pass1CpuInstructions ?? parsedSig?.p;
+    const sigVaultRaw = parsedSig?.vaultContractId ?? parsedSig?.v ?? vaultContractId;
+
+    if (!authEntryXdr || !subIdStr || !authTier) {
       res.statusCode = 400;
       res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
       res.end(
@@ -315,7 +415,7 @@ export async function handleX402SignalRequest(
       return;
     }
 
-    const sigVaultId = ensureBaseContractId(parsedSig.vaultContractId || vaultContractId);
+    const sigVaultId = ensureBaseContractId(sigVaultRaw);
     if (sigVaultId !== vaultContractId) {
       res.statusCode = 400;
       res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);
@@ -327,12 +427,15 @@ export async function handleX402SignalRequest(
       return;
     }
 
+    // Only verify/fund the facilitator fee-payer right before settling a signed payment!
+    await ensureFacilitatorFunded(facilitator, rpcUrl);
+
     const client = new AegisWClient({
       contractId: vaultContractId,
       rpcUrl,
       networkPassphrase: Networks.TESTNET,
     });
-    const subId = BigInt(parsedSig.subId);
+    const subId = BigInt(subIdStr);
 
     try {
       const settled = await client.settleSignedWithdrawAuthEntry({
@@ -340,10 +443,10 @@ export async function handleX402SignalRequest(
         asset: TESTNET_NATIVE_XLM_SAC,
         to: payTo,
         amount: tierCfg.amountStroops,
-        authEntryXdr: parsedSig.authEntryXdr,
-        authTier: parsedSig.authTier,
+        authEntryXdr,
+        authTier,
         feePayer: facilitator,
-        pass1CpuInstructions: parsedSig.pass1CpuInstructions,
+        pass1CpuInstructions,
       });
 
       const payerSubAccount = deriveSubAccountAddress(vaultContractId, subId);
@@ -377,7 +480,7 @@ export async function handleX402SignalRequest(
           client,
           subId,
           tierCfg.amountStroops,
-          parsedSig.authTier,
+          authTier,
         );
         res.statusCode = 402;
         res.setHeader("PAYMENT-REQUIRED", paymentRequiredB64);

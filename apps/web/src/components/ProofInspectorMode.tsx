@@ -209,7 +209,7 @@ export function ProofInspectorMode() {
                   live.config.pqOnlyMode ? "text-red-400" : "text-emerald-400"
                 }`}
               >
-                {live.config.pqOnlyMode ? "LOCKDOWN" : "ARMED (NORMAL)"}
+                {live.config.pqOnlyMode ? "Q-DAY LOCKDOWN (PQ-Only)" : "ACTIVE (Hot Lane + Hybrid)"}
               </div>
               <div className="text-[10px] text-slate-500">
                 Sub-accounts tracked: {live.subAccounts.map((s) => `#${s}`).join(", ")}
