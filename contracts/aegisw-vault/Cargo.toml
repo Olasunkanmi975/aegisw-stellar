@@ -1,0 +1,18 @@
+[package]
+name = "aegisw-vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
+ed25519-dalek = "2"
+sha2 = "0.10"

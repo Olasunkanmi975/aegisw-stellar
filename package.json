@@ -1,0 +1,21 @@
+{
+  "name": "aegisw-stellar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AegisW — Protocol 30 Post-Quantum Omnibus Vault & Hybrid Sub-Account Engine on Stellar Soroban (CAP-84 + CAP-87)",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/sdk",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "build:sdk": "npm run build --workspace=packages/sdk",
+    "build:web": "npm run build --workspace=apps/web",
+    "build": "npm run build:sdk && npm run build:web",
+    "contract:build": "stellar contract build",
+    "contract:test": "cargo test"
+  }
+}
