@@ -1,0 +1,132 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contractId": "CB73UNTEBAGL67QDOPMYOH2NQ3MHWIYJSCQVSJ4K25J5GFPJMPO6N7W6",
+  "contractExplorerUrl": "https://stellar.expert/explorer/testnet/contract/CB73UNTEBAGL67QDOPMYOH2NQ3MHWIYJSCQVSJ4K25J5GFPJMPO6N7W6",
+  "deployerAddress": "GBN4GS7KAT6LJFWG2WOSORX32VWRW5PCNCTXMUXYESS7YIOMAVCLRBM7",
+  "deployedAt": "2026-12-24T12:01:32Z",
+  "verifiedAt": "2026-12-24T12:03:46.907Z",
+  "nativeXlmSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "pqContext": "aegisw/v1/hybrid-vault",
+  "subAccount1042": {
+    "subId": 1042,
+    "muxedAddress": "WB73UNTEBAGL67QDOPMYOH2NQ3MHWIYJSCQVSJ4K25J5GFPJMPO6MAAAAAAAAAAECL6N4",
+    "windowLimitXlm": 40,
+    "windowSecs": 3600,
+    "finalBalanceXlm": "54"
+  },
+  "publicKeys": {
+    "masterEd25519PkHex": "15509033361c25b39b70b522ef7b0d44cd5abcfb52f4b9b5afcf7e5218d5ba29",
+    "agentEd25519PkHex": "a5d8e60da6481af88f979fd2905de941879b186f2d0190d3c12b36039678ba42",
+    "initialPqCommitmentHex": "e19718eaf2976119cbecd592bd7434dbb43d317f65c6b7e1f76779bf683b22d3",
+    "rotatedPqCommitmentHex": "1580d9724cb8791a2dc046ee45d80854c1efde0997152c0158f079173b0d39a2",
+    "onChainPqCommitmentHex": "1580d9724cb8791a2dc046ee45d80854c1efde0997152c0158f079173b0d39a2"
+  },
+  "transactions": {
+    "init": {
+      "hash": "965f543c31dadbe86317cc7172fa6a8cb0350651869e8a7da55a969b60083b51",
+      "ledger": 6418023,
+      "authMode": "SourceAccount",
+      "signatureBytes": 64,
+      "pass1CpuInstructions": 692258,
+      "cpuInstructions": 693300,
+      "minResourceFee": "39294",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/965f543c31dadbe86317cc7172fa6a8cb0350651869e8a7da55a969b60083b51"
+    },
+    "scenario1_setAgentPolicy": {
+      "hash": "fd96f58f1ce024f0761a2b02b151587ed68336db950e4f352f30b63c34a3da1b",
+      "ledger": 6418024,
+      "authMode": "Hybrid",
+      "signatureBytes": 5325,
+      "pass1CpuInstructions": 925213,
+      "cpuInstructions": 5245797,
+      "minResourceFee": "61662",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/fd96f58f1ce024f0761a2b02b151587ed68336db950e4f352f30b63c34a3da1b"
+    },
+    "scenario2_cap84Deposit": {
+      "hash": "9f00fedf2d752094609fd752d12768ef98dd105cf8f4ccc4b558fe06f30ab10d",
+      "ledger": 6418025,
+      "authMode": "SourceAccount",
+      "signatureBytes": 64,
+      "pass1CpuInstructions": 991270,
+      "cpuInstructions": 995256,
+      "minResourceFee": "142313",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9f00fedf2d752094609fd752d12768ef98dd105cf8f4ccc4b558fe06f30ab10d"
+    },
+    "scenario3_hotSpend1": {
+      "hash": "4120891500210cb4e74c1ade92b9768da64544985b2699934bcee86b1ee4e664",
+      "ledger": 6418026,
+      "authMode": "HotEd25519",
+      "signatureBytes": 64,
+      "pass1CpuInstructions": 1053722,
+      "cpuInstructions": 2646620,
+      "minResourceFee": "21757",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4120891500210cb4e74c1ade92b9768da64544985b2699934bcee86b1ee4e664"
+    },
+    "scenario4_hotSpend2": {
+      "hash": "3ef44a8b2a588b514f9c202820fb7ba3563a8db914003b65d749cedf112a90c3",
+      "ledger": 6418027,
+      "authMode": "HotEd25519",
+      "signatureBytes": 64,
+      "pass1CpuInstructions": 1053722,
+      "cpuInstructions": 2661377,
+      "minResourceFee": "19247",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3ef44a8b2a588b514f9c202820fb7ba3563a8db914003b65d749cedf112a90c3"
+    },
+    "scenario5_hybridEscalation": {
+      "hash": "43b26b104d3e0517f2a96ebce88c2f8e3f6e77f11163679e9b096574435618e5",
+      "ledger": 6418028,
+      "authMode": "Hybrid",
+      "signatureBytes": 5325,
+      "pass1CpuInstructions": 1053722,
+      "cpuInstructions": 5379991,
+      "minResourceFee": "30687",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/43b26b104d3e0517f2a96ebce88c2f8e3f6e77f11163679e9b096574435618e5"
+    },
+    "scenario6_triggerQDayLockdown": {
+      "hash": "23f6c3254432047b978e7200b3ec7b08a8098715d28b40fd9830267515600f15",
+      "ledger": 6418029,
+      "authMode": "PqOnly",
+      "signatureBytes": 5261,
+      "pass1CpuInstructions": 809966,
+      "cpuInstructions": 4327123,
+      "minResourceFee": "24639",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/23f6c3254432047b978e7200b3ec7b08a8098715d28b40fd9830267515600f15"
+    },
+    "scenario6_liftQDayLockdown": {
+      "hash": "2ae86d3200d152c0c3d6336a9ecd39c57c654039f53661bbf607bdf994d59ce1",
+      "ledger": 6418031,
+      "authMode": "PqOnly",
+      "signatureBytes": 5261,
+      "pass1CpuInstructions": 809693,
+      "cpuInstructions": 4326612,
+      "minResourceFee": "24618",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2ae86d3200d152c0c3d6336a9ecd39c57c654039f53661bbf607bdf994d59ce1"
+    },
+    "scenario7_rotatePqKey": {
+      "hash": "319a2bd3b7d3e380855d3207c81f332f4486a11a1d888417daaa37bc87679fc8",
+      "ledger": 6418032,
+      "authMode": "PqOnly",
+      "signatureBytes": 5261,
+      "pass1CpuInstructions": 816667,
+      "cpuInstructions": 4337613,
+      "minResourceFee": "24896",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/319a2bd3b7d3e380855d3207c81f332f4486a11a1d888417daaa37bc87679fc8"
+    },
+    "scenario7_verifyNewPqKey": {
+      "hash": "6e1ab1dacaabdbf278063df914808e037dc532c36d539ef932b0c5400e1f512c",
+      "ledger": 6418033,
+      "authMode": "PqOnly",
+      "signatureBytes": 5261,
+      "pass1CpuInstructions": 1053722,
+      "cpuInstructions": 4589763,
+      "minResourceFee": "30228",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6e1ab1dacaabdbf278063df914808e037dc532c36d539ef932b0c5400e1f512c"
+    }
+  },
+  "verifiedOnChainRejections": {
+    "scenario5_splitSpendCapBlocked": "HostError: Error(Auth, InvalidAction)",
+    "scenario6_qdayLockdownBlockedHotSpend": "HostError: Error(Auth, InvalidAction)",
+    "scenario7_oldPqKeyRevoked": "HostError: Error(Auth, InvalidAction)"
+  }
+}

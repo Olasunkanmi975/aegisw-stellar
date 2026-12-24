@@ -2,6 +2,7 @@
   "name": "aegisw-stellar",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "AegisW — Protocol 30 Post-Quantum Omnibus Vault & Hybrid Sub-Account Engine on Stellar Soroban (CAP-84 + CAP-87)",
   "engines": {
     "node": ">=22.12.0"
@@ -16,6 +17,13 @@
     "build:web": "npm run build --workspace=apps/web",
     "build": "npm run build:sdk && npm run build:web",
     "contract:build": "stellar contract build",
-    "contract:test": "cargo test"
+    "contract:test": "cargo test",
+    "deploy:testnet": "bash scripts/deploy-testnet.sh",
+    "deploy:testnet:win": "powershell -ExecutionPolicy Bypass -File scripts/deploy-testnet.ps1",
+    "verify:e2e": "tsx scripts/verify-e2e.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3"
   }
 }

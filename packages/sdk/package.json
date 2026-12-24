@@ -1,0 +1,25 @@
+{
+  "name": "@aegisw/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "AegisW TypeScript SDK for Stellar Protocol 30 (CAP-84 Muxed Contracts + CAP-87 ML-DSA-65 Hybrid Vault)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.7.1",
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

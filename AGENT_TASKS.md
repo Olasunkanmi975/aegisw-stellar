@@ -276,7 +276,7 @@ aegisw-stellar/
 
 \### Task 3: TypeScript SDK (`packages/sdk`) \& Testnet Deployment
 
-\- \[ ] Implement `packages/sdk`:
+\- \[x] Implement `packages/sdk`:
 
 &#x20; - `muxed.ts`: `deriveSubAccountAddress(contractId, subId)` using `@stellar/stellar-sdk` v17.4.0 `encodeMuxedContractAddress`, plus validation \& base address extraction.
 
@@ -284,11 +284,11 @@ aegisw-stellar/
 
 &#x20; - `client.ts`: Builds `deposit`, `withdraw`, `set\_agent\_policy`, `rotate\_pq\_key`, `trigger\_qday\_lockdown`, `lift\_qday\_lockdown`, and getter invocations (`get\_window\_spent`, `get\_sub\_policy`), signs Soroban `SorobanAuthorizationEntry` with scoped agent `HotEd25519`, master `Hybrid`, or `PqOnly`, and runs \*\*two-pass resource simulation\*\* so ML-DSA-65's \~3.16M CPU instructions are cleanly budgeted.
 
-\- \[ ] Write `scripts/deploy-testnet.sh` and deploy `aegisw-vault` to \*\*Stellar Testnet\*\*.
+\- \[x] Write `scripts/deploy-testnet.sh` and deploy `aegisw-vault` to \*\*Stellar Testnet\*\*.
 
-\- \[ ] Write and run `scripts/verify-e2e.ts` against the live Testnet contract to execute all scenarios (CAP-84 deposits, agent rolling-window spend + split-tx cap block, Hybrid over-limit withdrawal, Q-Day lockdown + unlock, and PQ key rotation) and record real Testnet transaction hashes + CPU instruction metrics.
+\- \[x] Write and run `scripts/verify-e2e.ts` against the live Testnet contract to execute all scenarios (CAP-84 deposits, agent rolling-window spend + split-tx cap block, Hybrid over-limit withdrawal, Q-Day lockdown + unlock, and PQ key rotation) and record real Testnet transaction hashes + CPU instruction metrics.
 
-\- \[ ] \*\*Verification:\*\* `scripts/verify-e2e.ts` runs end-to-end on Stellar Testnet with real verified transaction hashes (save them to `deployments/testnet.json`).
+\- \[x] \*\*Verification:\*\* `scripts/verify-e2e.ts` runs end-to-end on Stellar Testnet with real verified transaction hashes (save them to `deployments/testnet.json`).
 
 
 

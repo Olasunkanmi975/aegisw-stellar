@@ -1,0 +1,9 @@
+{
+  "name": "@aegisw/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo \"apps/web will be implemented in Task 4\"",
+    "build": "echo \"apps/web will be implemented in Task 4\""
+  }
+}
