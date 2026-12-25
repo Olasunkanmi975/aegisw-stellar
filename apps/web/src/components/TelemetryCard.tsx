@@ -40,7 +40,7 @@ export function TelemetryCard({
             </p>
           </div>
         </div>
-        <span className="rounded-[2px] border border-[#2A3342] bg-[#1A1F28] px-2 py-0.5 font-mono text-[11px] text-[#9AA4B2]">
+        <span className="shrink-0 whitespace-nowrap rounded-[2px] border border-[#2A3342] bg-[#1A1F28] px-2 py-0.5 font-mono text-[11px] text-[#9AA4B2]">
           CAP-87 FIPS 204
         </span>
       </div>
