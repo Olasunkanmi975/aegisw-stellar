@@ -143,7 +143,7 @@ export async function spinUpFreshSandboxVault(
   const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const nowStr = () => new Date().toLocaleTimeString();
 
-  onStatus?.("1/5 Generating ephemeral Ed25519 + FIPS 204 ML-DSA-65 keys & funding via Friendbot...");
+  onStatus?.("1/5 Generating ephemeral Ed25519 and FIPS 204 ML-DSA-65 keys, funding via Friendbot...");
   const feePayer = Keypair.random();
   const masterEd = Keypair.random();
   const agentEd = Keypair.random();
@@ -186,7 +186,7 @@ export async function spinUpFreshSandboxVault(
   const windowSecs = 3600;
   const windowLimitStroops = xlmToStroops(windowLimitXlm);
 
-  onStatus?.("3/5 Initializing vault with Master Ed25519 + SHA-256 ML-DSA-65 commitment...");
+  onStatus?.("3/5 Initializing vault with Master Ed25519 and SHA-256 ML-DSA-65 commitment...");
   const initTx = await client.init({
     ed25519Pk: new Uint8Array(masterEd.rawPublicKey()),
     pqPkHash: pqKeypair.commitment,
@@ -248,7 +248,7 @@ export async function spinUpFreshSandboxVault(
     id: makeId(),
     timestamp: nowStr(),
     kind: "onchain-tx",
-    title: "CAP-84 Deposit: 120 XLM → Sub-Account #1042 (W...)",
+    title: "CAP-84 Deposit: 120 XLM to Sub-Account #1042 (W...)",
     subtitle: depositTx.muxedAddress,
     authMode: depositTx.authMode,
     cpuInstructions: depositTx.cpuInstructions,

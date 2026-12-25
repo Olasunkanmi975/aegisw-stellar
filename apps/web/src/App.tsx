@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertOctagon,
-  AlertTriangle,
-  Bot,
-  CheckCircle2,
+  ArrowCounterClockwise,
+  ArrowSquareOut,
+  ArrowsClockwise,
+  Check,
+  CircleNotch,
   Copy,
-  ExternalLink,
-  KeyRound,
-  Layers,
-  Loader2,
+  Cube,
+  Key,
   Lock,
-  RefreshCw,
-  Rocket,
-  RotateCcw,
+  LockOpen,
+  Prohibit,
+  Robot,
   Shield,
-  ShieldAlert,
-  Sparkles,
-  Unlock,
+  ShieldCheck,
+  ShieldWarning,
+  Stack,
   Wallet,
-} from "lucide-react";
+  Warning,
+} from "@phosphor-icons/react";
 import {
   TESTNET_NATIVE_XLM_SAC,
   TESTNET_RPC_URL,
@@ -32,6 +32,7 @@ import {
   xlmToStroops,
 } from "@aegisw/sdk";
 import testnetProof from "../../../deployments/testnet.json";
+import { LegalFooter } from "./components/LegalFooter";
 import { ProofInspectorMode } from "./components/ProofInspectorMode";
 import { TelemetryCard, type TelemetrySnapshot } from "./components/TelemetryCard";
 import { WireInspector } from "./components/WireInspector";
@@ -117,6 +118,7 @@ export default function App() {
   const [policy, setPolicy] = useState<SubPolicyView | null>(null);
   const [subBalance, setSubBalance] = useState<bigint>(0n);
   const [windowSpent, setWindowSpent] = useState<bigint>(0n);
+  const [syncingRpc, setSyncingRpc] = useState<boolean>(false);
   const [subIdInput, setSubIdInput] = useState<string>("1042");
   const [depositAmountXlm, setDepositAmountXlm] = useState<string>("50");
 
@@ -169,6 +171,7 @@ export default function App() {
 
   const refreshSandboxOnChain = useCallback(
     async (target: HydratedSandbox, subIdToRead: number = activeSubId) => {
+      setSyncingRpc(true);
       try {
         const [cfg, bal, pol, spent] = await Promise.all([
           target.client.getConfig(),
@@ -190,6 +193,8 @@ export default function App() {
         setErrorBanner(
           `On-chain state sync failed: ${err instanceof Error ? err.message : String(err)}`,
         );
+      } finally {
+        setSyncingRpc(false);
       }
     },
     [activeSubId],
@@ -213,7 +218,6 @@ export default function App() {
     setErrorBanner(null);
     setPendingEscalation(null);
     setLastSignal(null);
-    // Clear any stale vault / lockdown state immediately before provisioning.
     clearSavedSandbox();
     setConfig(null);
     setPolicy(null);
@@ -240,7 +244,7 @@ export default function App() {
         pqRotated: false,
       });
       await refreshSandboxOnChain(result.hydrated, result.hydrated.session.subId);
-      setStatusMessage("Fresh Protocol 30 Testnet vault provisioned & funded with 120 XLM.");
+      setStatusMessage("Fresh Protocol 30 Testnet vault provisioned and funded with 120 XLM.");
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     } finally {
@@ -279,7 +283,9 @@ export default function App() {
       if (!Number.isFinite(amtNum) || amtNum <= 0) {
         throw new Error("Enter a positive XLM deposit amount");
       }
-      setStatusMessage(`Funding fee-payer (if needed) & depositing ${amtNum} XLM to ${derivedWAddress.slice(0, 14)}...`);
+      setStatusMessage(
+        `Funding fee-payer if needed and depositing ${amtNum} XLM to ${derivedWAddress.slice(0, 14)}...`,
+      );
       await fundWithFriendbot(sandbox.feePayer.publicKey());
       const res = await sandbox.client.deposit({
         from: sandbox.feePayer,
@@ -290,7 +296,7 @@ export default function App() {
       });
       pushWireEvent({
         kind: "onchain-tx",
-        title: `CAP-84 Deposit: ${amtNum} XLM → Sub #${activeSubId}`,
+        title: `CAP-84 Deposit: ${amtNum} XLM to Sub #${activeSubId}`,
         subtitle: res.muxedAddress,
         authMode: res.authMode,
         cpuInstructions: res.cpuInstructions,
@@ -306,7 +312,9 @@ export default function App() {
         },
       });
       await refreshSandboxOnChain(sandbox, activeSubId);
-      setStatusMessage(`Deposited ${amtNum} XLM to Sub-Account #${activeSubId} (${res.muxedAddress.slice(0, 14)}…).`);
+      setStatusMessage(
+        `Deposited ${amtNum} XLM to Sub-Account #${activeSubId} (${res.muxedAddress.slice(0, 14)}...).`,
+      );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     } finally {
@@ -384,8 +392,7 @@ export default function App() {
         amountStroops = existingQuote.amountStroops;
         payTo = existingQuote.payTo;
       } else {
-        // Step A: Unpaid GET -> HTTP 402 PAYMENT-REQUIRED
-        setStatusMessage(`GET ${endpoint} — requesting x402 v2 payment quote...`);
+        setStatusMessage(`GET ${endpoint}: requesting x402 v2 payment quote...`);
         const initialRes = await fetch(endpoint);
         const paymentReqRaw = initialRes.headers.get("PAYMENT-REQUIRED");
         const initialBody = await initialRes.json();
@@ -402,14 +409,13 @@ export default function App() {
         pushWireEvent({
           kind: "http-402",
           statusCode: 402,
-          title: `402 Payment Required — ${tier === "standard" ? "Standard Signal (15 XLM)" : "Deep Audit (60 XLM)"}`,
+          title: `402 Payment Required: ${tier === "standard" ? "Standard Signal (15 XLM)" : "Deep Audit (60 XLM)"}`,
           subtitle: `GET ${endpoint}`,
           headers: { "PAYMENT-REQUIRED": decodedReq },
           body: initialBody,
         });
       }
 
-      // Step B: Sign SorobanAuthorizationEntry locally in-browser
       setStatusMessage(
         authMode === "HotEd25519"
           ? `Signing withdraw(${activeSubId}, ${stroopsToXlm(amountStroops)} XLM) with scoped Agent Ed25519 key...`
@@ -441,9 +447,8 @@ export default function App() {
       };
       const paymentSigHeader = encodeBrowserBase64Json(compactPaymentSigObj);
 
-      // Step C: Retry with PAYMENT-SIGNATURE header (automatic POST fallback if edge proxy returns HTTP 431 for ~10 KB ML-DSA-65 Hybrid header)
       setStatusMessage(
-        `Submitting PAYMENT-SIGNATURE (${authMode}, ${signedPayload.signatureBytes.toLocaleString()} B) to x402 Facilitator → Stellar Testnet...`,
+        `Submitting PAYMENT-SIGNATURE (${authMode}, ${signedPayload.signatureBytes.toLocaleString()} B) to x402 facilitator on Stellar Testnet...`,
       );
       let retryRes: Response;
       let transportNote = "GET + PAYMENT-SIGNATURE header";
@@ -484,7 +489,7 @@ export default function App() {
         pushWireEvent({
           kind: "http-200",
           statusCode: 200,
-          title: `200 OK — Settled ${stroopsToXlm(amountStroops)} XLM via ${decodedResp.authTier}`,
+          title: `200 OK: Settled ${stroopsToXlm(amountStroops)} XLM via ${decodedResp.authTier}`,
           subtitle: `Tx ${decodedResp.transaction}`,
           authMode: decodedResp.authTier,
           cpuInstructions: decodedResp.cpuInstructions,
@@ -524,12 +529,11 @@ export default function App() {
         }
         await refreshSandboxOnChain(sandbox, activeSubId);
         setStatusMessage(
-          `x402 payment settled on Testnet (${decodedResp.cpuInstructions.toLocaleString()} CPU) — protected signal unlocked.`,
+          `x402 payment settled on Testnet (${decodedResp.cpuInstructions.toLocaleString()} CPU). Protected signal unlocked.`,
         );
         return;
       }
 
-      // On-chain rejection -> HTTP 402 Escalation Required!
       const reason = String(retryBody.reason ?? "Soroban rejected agent authorization");
       const sorobanError = String(retryBody.sorobanError ?? "HostError: Error(Auth, InvalidAction)");
       const escalationRequired = Boolean(retryBody.escalationRequired);
@@ -537,7 +541,7 @@ export default function App() {
       pushWireEvent({
         kind: "http-402-rejected",
         statusCode: 402,
-        title: `402 Blocked On-Chain (${authMode}) — ${escalationRequired ? "ML-DSA-65 Escalation Required" : "Rejected"}`,
+        title: `402 Blocked On-Chain (${authMode}): ${escalationRequired ? "ML-DSA-65 Escalation Required" : "Rejected"}`,
         subtitle: reason,
         authMode,
         headers: {
@@ -615,7 +619,7 @@ export default function App() {
       await refreshSandboxOnChain(sandbox, activeSubId);
       setStatusMessage(
         engage
-          ? "Q-Day Circuit Breaker ACTIVE on Testnet. All classical Ed25519 agent spends are now blocked on-chain."
+          ? "Q-Day Circuit Breaker active on Testnet. Classical Ed25519 agent spends are blocked on-chain."
           : "Q-Day Circuit Breaker lifted via ML-DSA-65. Agent hot lane restored.",
       );
     } catch (err) {
@@ -631,7 +635,9 @@ export default function App() {
     setBusyAction("rotate-pq");
     setErrorBanner(null);
     try {
-      setStatusMessage("Generating fresh FIPS 204 ML-DSA-65 keypair & signing rotate_pq_key with CURRENT ML-DSA-65 key...");
+      setStatusMessage(
+        "Generating fresh FIPS 204 ML-DSA-65 keypair and signing rotate_pq_key with current ML-DSA-65 key...",
+      );
       const nextPq = generateMlDsa65Keypair();
       const oldCommitment = sandbox.pqKeypair.commitmentHex;
 
@@ -653,7 +659,7 @@ export default function App() {
       pushWireEvent({
         kind: "onchain-tx",
         title: `Rotated ML-DSA-65 Key Commitment (Gen #${updatedSession.pqGeneration})`,
-        subtitle: `Old 0x${oldCommitment.slice(0, 10)}… → New 0x${nextPq.commitmentHex.slice(0, 10)}…`,
+        subtitle: `Replaced 0x${oldCommitment.slice(0, 10)}... with 0x${nextPq.commitmentHex.slice(0, 10)}...`,
         authMode: res.authMode,
         cpuInstructions: res.cpuInstructions,
         pass1CpuInstructions: res.pass1CpuInstructions,
@@ -676,7 +682,7 @@ export default function App() {
       setMilestones((m) => ({ ...m, pqRotated: true }));
       await refreshSandboxOnChain(nextHydrated, activeSubId);
       setStatusMessage(
-        `PQ key rotated on Testnet to Gen #${updatedSession.pqGeneration} (0x${nextPq.commitmentHex.slice(0, 12)}…). Old key is permanently revoked.`,
+        `PQ key rotated on Testnet to Gen #${updatedSession.pqGeneration} (0x${nextPq.commitmentHex.slice(0, 12)}...). Previous key is revoked.`,
       );
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -687,99 +693,97 @@ export default function App() {
 
   const windowLimit = policy?.windowLimit ?? xlmToStroops(40);
   const windowPct =
-    windowLimit > 0n
-      ? Math.min(100, Number((windowSpent * 100n) / windowLimit))
-      : 0;
+    windowLimit > 0n ? Math.min(100, Number((windowSpent * 100n) / windowLimit)) : 0;
   const isLockedDown = config?.pqOnlyMode === true;
 
   return (
-    <div className="min-h-screen pb-14">
-      {/* Top Institutional Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070B14]/90 backdrop-blur-md">
+    <div className="flex min-h-screen flex-col bg-[#0B0D10] text-[#E8ECF1]">
+      {/* Top Institutional Header */}
+      <header className="sticky top-0 z-30 border-b border-[#232A36] bg-[#0B0D10]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/40 bg-gradient-to-br from-cyan-500/20 to-sky-600/10 text-cyan-300 shadow-lg shadow-cyan-950/50">
-              <Shield className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded border border-[#2A3342] bg-[#12151B] text-[#E8ECF1]">
+              <Shield size={18} weight="regular" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">AegisW</h1>
-                <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                <h1 className="text-base font-semibold tracking-tight text-[#E8ECF1]">AegisW</h1>
+                <span className="rounded-[2px] border border-[#2A3342] bg-[#1A1F28] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#9AA4B2]">
                   PROTOCOL 30
                 </span>
-                <span className="hidden rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300 sm:inline-block">
+                <span className="hidden rounded-[2px] border border-[#1F4A3A] bg-[#0F241D] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6EE7B7] sm:inline-block">
                   CAP-84 + CAP-87
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Post-Quantum Omnibus Vault &amp; Autonomous AI Agent x402 Gateway
+              <p className="text-xs text-[#6B7585]">
+                Post-Quantum Omnibus Vault and Autonomous AI Agent x402 Gateway
               </p>
             </div>
           </div>
 
           {/* Mode Selector */}
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1">
+          <div className="flex items-center gap-1 rounded border border-[#232A36] bg-[#12151B] p-1">
             <button
               type="button"
               onClick={() => setMode("sandbox")}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                 mode === "sandbox"
-                  ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/40"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[#1A1F28] text-[#E8ECF1] border border-[#343E4F]"
+                  : "border border-transparent text-[#9AA4B2] hover:text-[#E8ECF1]"
               }`}
             >
-              <Rocket className="h-3.5 w-3.5" />
+              <Cube size={15} weight="regular" />
               Live Interactive Sandbox
             </button>
             <button
               type="button"
               onClick={() => setMode("proof")}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                 mode === "proof"
-                  ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[#1A1F28] text-[#E8ECF1] border border-[#343E4F]"
+                  : "border border-transparent text-[#9AA4B2] hover:text-[#E8ECF1]"
               }`}
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <ShieldCheck size={15} weight="regular" />
               Verified Testnet Proof
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 sm:px-6">
         {mode === "proof" ? (
           <ProofInspectorMode />
         ) : (
           <div className="space-y-5">
-            {/* 6-Step Judge Cockpit Progress Bar */}
+            {/* 6-Step Workflow Progress Bar */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                { key: "vaultReady", step: "1", label: "Deploy & Fund W..." },
-                { key: "hotSpend1", step: "2", label: "x402 Spend #1 (15)" },
-                { key: "hotSpend2", step: "3", label: "x402 Spend #2 (30)" },
-                { key: "pqEscalated", step: "4", label: "ML-DSA-65 Escalate" },
-                { key: "qdayTested", step: "5", label: "Q-Day Breaker" },
-                { key: "pqRotated", step: "6", label: "Rotate PQ Key" },
+                { key: "vaultReady", step: "01", label: "Deploy & Fund W..." },
+                { key: "hotSpend1", step: "02", label: "x402 Spend #1 (15)" },
+                { key: "hotSpend2", step: "03", label: "x402 Spend #2 (30)" },
+                { key: "pqEscalated", step: "04", label: "ML-DSA-65 Escalate" },
+                { key: "qdayTested", step: "05", label: "Q-Day Breaker" },
+                { key: "pqRotated", step: "06", label: "Rotate PQ Key" },
               ].map((item) => {
                 const done = milestones[item.key as keyof typeof milestones];
                 return (
                   <div
                     key={item.key}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                    className={`flex items-center gap-2 rounded border px-3 py-2 text-xs transition-colors duration-150 ${
                       done
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                        : "border-slate-800/90 bg-[#0C1322]/70 text-slate-400"
+                        ? "border-[#1F4A3A] bg-[#0F241D] text-[#6EE7B7]"
+                        : "border-[#232A36] bg-[#12151B] text-[#6B7585]"
                     }`}
                   >
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] font-mono text-[10px] font-semibold ${
                         done
-                          ? "bg-emerald-500 text-slate-950"
-                          : "border border-slate-700 bg-slate-900 text-slate-400"
+                          ? "bg-[#10B981] text-[#0B0D10]"
+                          : "border border-[#2A3342] bg-[#1A1F28] text-[#9AA4B2]"
                       }`}
                     >
-                      {done ? "✓" : item.step}
+                      {done ? <Check size={12} weight="bold" /> : item.step}
                     </span>
                     <span className="truncate font-medium">{item.label}</span>
                   </div>
@@ -789,26 +793,26 @@ export default function App() {
 
             {/* Status / Error Banners */}
             {statusMessage && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+              <div className="flex items-center gap-2.5 rounded border border-[#2A3342] bg-[#12151B] px-4 py-2.5 text-xs text-[#E8ECF1]">
                 {busyAction ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-cyan-400" />
+                  <CircleNotch size={15} weight="regular" className="shrink-0 animate-spin text-[#9AA4B2]" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400" />
+                  <Check size={15} weight="regular" className="shrink-0 text-[#6EE7B7]" />
                 )}
                 <span>{statusMessage}</span>
               </div>
             )}
 
             {errorBanner && (
-              <div className="flex items-start justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+              <div className="flex items-start justify-between gap-3 rounded border border-[#5C232C] bg-[#261216] px-4 py-3 text-xs text-[#F08A96]">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                  <Warning size={16} weight="regular" className="mt-0.5 shrink-0 text-[#F08A96]" />
                   <span className="font-mono">{errorBanner}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setErrorBanner(null)}
-                  className="text-red-300 hover:text-white"
+                  className="text-[#F08A96] transition-colors duration-150 hover:text-[#E8ECF1]"
                 >
                   Dismiss
                 </button>
@@ -817,23 +821,24 @@ export default function App() {
 
             {/* Sandbox Launcher Banner (when no live sandbox yet) */}
             {!sandbox ? (
-              <section className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-[#0D172B] via-[#0C1322] to-[#0A101E] p-6 shadow-2xl shadow-black/40">
+              <section className="rounded border border-[#232A36] bg-[#12151B] p-6">
                 <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
                   <div className="max-w-2xl space-y-2">
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-[11px] font-medium text-cyan-300">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Zero-Friction Browser Sandbox · Stellar Protocol 30 Testnet
+                    <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#2A3342] bg-[#1A1F28] px-2.5 py-1 font-mono text-[11px] text-[#9AA4B2]">
+                      STELLAR PROTOCOL 30 TESTNET SANDBOX
                     </div>
-                    <h2 className="text-xl font-bold tracking-tight text-white">
-                      Spin Up a Live Post-Quantum Omnibus Vault in One Click
+                    <h2 className="text-lg font-semibold tracking-tight text-[#E8ECF1]">
+                      Provision a Live Post-Quantum Omnibus Vault
                     </h2>
-                    <p className="text-sm leading-relaxed text-slate-300">
+                    <p className="text-sm leading-relaxed text-[#9AA4B2]">
                       Generates an ephemeral Friendbot-funded Testnet fee-payer, a scoped Ed25519
-                      agent session key, and a real FIPS 204 ML-DSA-65 treasury keypair in-browser,
-                      deploys a fresh <code className="text-cyan-300">AegisWVault</code> instance
-                      on Stellar Testnet, binds Sub-Account <code className="text-cyan-300">#1042</code>{" "}
-                      with a 40 XLM / 1h rolling cap, and deposits 120 XLM to its CAP-84{" "}
-                      <code className="text-emerald-300">W...</code> address.
+                      agent session key, and a NIST FIPS 204 ML-DSA-65 treasury keypair in your
+                      browser. Deploys a fresh{" "}
+                      <code className="font-mono text-[#E8ECF1]">AegisWVault</code> instance on
+                      Stellar Testnet, binds Sub-Account{" "}
+                      <code className="font-mono text-[#E8ECF1]">#1042</code> with a 40 XLM / 1h
+                      rolling cap, and deposits 120 XLM to its CAP-84{" "}
+                      <code className="font-mono text-[#6EE7B7]">W...</code> address.
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row">
@@ -841,21 +846,21 @@ export default function App() {
                       type="button"
                       onClick={() => void handleSpinUpVault()}
                       disabled={Boolean(busyAction)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/25 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex items-center justify-center gap-2 rounded border border-[#E8ECF1] bg-[#E8ECF1] px-4 py-2.5 text-xs font-semibold text-[#0B0D10] transition-colors duration-150 hover:bg-[#D5DCE4] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busyAction === "spinup" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <CircleNotch size={15} weight="regular" className="animate-spin" />
                       ) : (
-                        <Rocket className="h-4 w-4" />
+                        <Cube size={15} weight="regular" />
                       )}
                       {busyAction === "spinup"
-                        ? "Provisioning on Testnet…"
+                        ? "Provisioning on Testnet..."
                         : "Spin Up Fresh Testnet Vault"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setMode("proof")}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+                      className="inline-flex items-center justify-center gap-1.5 rounded border border-[#2A3342] bg-[#1A1F28] px-4 py-2.5 text-xs font-medium text-[#E8ECF1] transition-colors duration-150 hover:border-[#3A4659] hover:bg-[#232A36]"
                     >
                       Inspect Pre-Deployed Proof
                     </button>
@@ -864,48 +869,52 @@ export default function App() {
               </section>
             ) : (
               /* Active Sandbox Session Header */
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#0C1322]/90 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#232A36] bg-[#12151B] px-4 py-3 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#1F4A3A] bg-[#0F241D] px-2 py-0.5 font-mono text-[11px] text-[#6EE7B7]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
                     Live Testnet Sandbox
                   </span>
-                  <div className="flex items-center gap-1.5 font-mono text-slate-300">
-                    <span className="text-slate-500">Vault:</span>
+                  <div className="flex items-center gap-1.5 font-mono text-[#9AA4B2]">
+                    <span className="text-[#6B7585]">Vault:</span>
                     <a
                       href={`https://stellar.expert/explorer/testnet/contract/${sandbox.session.contractId}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200"
+                      className="inline-flex items-center gap-1 text-[#E8ECF1] transition-colors duration-150 hover:text-[#6EE7B7]"
                     >
-                      {sandbox.session.contractId.slice(0, 10)}…
+                      {sandbox.session.contractId.slice(0, 10)}...
                       {sandbox.session.contractId.slice(-8)}
-                      <ExternalLink className="h-3 w-3" />
+                      <ArrowSquareOut size={12} weight="regular" />
                     </a>
                   </div>
-                  <div className="hidden items-center gap-1.5 font-mono text-slate-400 md:flex">
+                  <div className="hidden items-center gap-2 font-mono text-[#6B7585] md:flex">
                     <span>PQ Gen #{sandbox.session.pqGeneration}</span>
-                    <span>·</span>
-                    <span>0x{sandbox.pqKeypair.commitmentHex.slice(0, 10)}…</span>
+                    <span>|</span>
+                    <span>0x{sandbox.pqKeypair.commitmentHex.slice(0, 10)}...</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => void refreshSandboxOnChain(sandbox, activeSubId)}
-                    disabled={Boolean(busyAction)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-slate-600"
+                    disabled={Boolean(busyAction) || syncingRpc}
+                    className="inline-flex items-center gap-1 rounded border border-[#232A36] bg-[#1A1F28] px-2.5 py-1 text-[11px] text-[#9AA4B2] transition-colors duration-150 hover:border-[#343E4F] hover:text-[#E8ECF1] disabled:opacity-50"
                   >
-                    <RefreshCw className="h-3 w-3" />
+                    <ArrowsClockwise
+                      size={12}
+                      weight="regular"
+                      className={syncingRpc ? "animate-spin" : ""}
+                    />
                     Sync RPC
                   </button>
                   <button
                     type="button"
                     onClick={handleResetSandbox}
                     disabled={Boolean(busyAction)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-400 hover:border-red-500/40 hover:text-red-300"
+                    className="inline-flex items-center gap-1 rounded border border-[#232A36] bg-[#1A1F28] px-2.5 py-1 text-[11px] text-[#9AA4B2] transition-colors duration-150 hover:border-[#5C232C] hover:text-[#F08A96] disabled:opacity-50"
                   >
-                    <RotateCcw className="h-3 w-3" />
+                    <ArrowCounterClockwise size={12} weight="regular" />
                     New Vault
                   </button>
                 </div>
@@ -914,22 +923,22 @@ export default function App() {
 
             {/* Two-Column Institutional Cockpit */}
             <div className="grid gap-5 lg:grid-cols-12">
-              {/* LEFT COLUMN — CONTROLS (7 cols) */}
+              {/* LEFT COLUMN: CONTROLS (7 cols) */}
               <div className="space-y-5 lg:col-span-7">
                 {/* PANEL 1: CAP-84 Omnibus Sub-Account & Rolling Budget */}
-                <section className="rounded-2xl border border-slate-800/90 bg-[#0C1322]/90 p-5 shadow-xl shadow-black/30">
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3.5">
+                <section className="rounded border border-[#232A36] bg-[#12151B] p-5">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#232A36] pb-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-                        <Layers className="h-4 w-4" />
+                      <div className="flex h-8 w-8 items-center justify-center rounded border border-[#232A36] bg-[#1A1F28] text-[#9AA4B2]">
+                        <Stack size={16} weight="regular" />
                       </div>
                       <div>
-                        <h2 className="text-sm font-semibold text-slate-100">
-                          Panel 1 — CAP-84 Omnibus Sub-Account &amp; Rolling Budget
+                        <h2 className="text-sm font-semibold text-[#E8ECF1]">
+                          Panel 1: CAP-84 Omnibus Sub-Account and Rolling Budget
                         </h2>
-                        <p className="text-xs text-slate-400">
-                          Deterministic <code className="text-emerald-300">W...</code> muxed
-                          contract deposit routing (1 contract, unlimited sub-accounts)
+                        <p className="text-xs text-[#6B7585]">
+                          Deterministic <code className="font-mono text-[#6EE7B7]">W...</code> muxed
+                          contract deposit routing (one contract, unlimited sub-accounts)
                         </p>
                       </div>
                     </div>
@@ -939,7 +948,7 @@ export default function App() {
                     {/* Sub-account selector + quick chips */}
                     <div className="flex flex-wrap items-end gap-3">
                       <div className="w-36">
-                        <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        <label className="mb-1 block text-[11px] font-medium text-[#9AA4B2]">
                           Sub-Account ID (u64)
                         </label>
                         <input
@@ -947,7 +956,7 @@ export default function App() {
                           min={0}
                           value={subIdInput}
                           onChange={(e) => setSubIdInput(e.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                          className="w-full rounded border border-[#232A36] bg-[#1A1F28] px-3 py-1.5 font-mono text-xs text-[#E8ECF1] transition-colors duration-150 focus:border-[#4B586E] focus:outline-none"
                         />
                       </div>
                       <div className="flex gap-1.5">
@@ -956,49 +965,49 @@ export default function App() {
                             key={preset}
                             type="button"
                             onClick={() => setSubIdInput(String(preset))}
-                            className={`rounded-lg border px-2.5 py-2 font-mono text-xs transition ${
+                            className={`rounded border px-2.5 py-1.5 font-mono text-xs transition-colors duration-150 ${
                               activeSubId === preset
-                                ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-200"
-                                : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700"
+                                ? "border-[#4B586E] bg-[#232A36] text-[#E8ECF1]"
+                                : "border-[#232A36] bg-[#1A1F28] text-[#9AA4B2] hover:border-[#343E4F] hover:text-[#E8ECF1]"
                             }`}
                           >
                             #{preset}
                           </button>
                         ))}
                       </div>
-                      {sandbox && !policy && (
+                      {sandbox && !syncingRpc && !policy && (
                         <button
                           type="button"
                           onClick={() => void handleBindPolicyForCurrentSub()}
                           disabled={Boolean(busyAction)}
-                          className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                          className="ml-auto inline-flex items-center gap-1.5 rounded border border-[#523E19] bg-[#251D0F] px-3 py-1.5 text-xs font-medium text-[#F2C36B] transition-colors duration-150 hover:border-[#6E5322] hover:bg-[#2E2412] disabled:opacity-50"
                         >
-                          <KeyRound className="h-3.5 w-3.5" />
+                          <Key size={14} weight="regular" />
                           Bind Agent Key (ML-DSA-65)
                         </button>
                       )}
                     </div>
 
                     {/* Derived W... address */}
-                    <div className="rounded-xl border border-emerald-500/25 bg-slate-950/80 p-3">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="rounded border border-[#232A36] bg-[#0E1117] p-3">
+                      <div className="flex items-center justify-between text-[11px] text-[#6B7585]">
                         <span>Derived CAP-84 Deposit Address (Sub #{activeSubId})</span>
-                        <span className="font-mono text-emerald-400">W... Muxed Contract</span>
+                        <span className="font-mono text-[#6EE7B7]">W... Muxed Contract</span>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <code className="break-all font-mono text-xs text-emerald-300">
+                        <code className="break-all font-mono text-xs text-[#6EE7B7]">
                           {derivedWAddress}
                         </code>
                         <button
                           type="button"
                           onClick={() => copyToClipboard(derivedWAddress, "waddr")}
-                          className="shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:border-slate-700 hover:text-white"
+                          className="shrink-0 rounded border border-[#232A36] bg-[#1A1F28] p-1.5 text-[#9AA4B2] transition-colors duration-150 hover:border-[#343E4F] hover:text-[#E8ECF1]"
                           title="Copy W... address"
                         >
                           {copiedId === "waddr" ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            <Check size={14} weight="regular" className="text-[#6EE7B7]" />
                           ) : (
-                            <Copy className="h-4 w-4" />
+                            <Copy size={14} weight="regular" />
                           )}
                         </button>
                       </div>
@@ -1006,15 +1015,21 @@ export default function App() {
 
                     {/* Balance + Rolling Window Meter */}
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-3.5">
-                        <div className="flex items-center justify-between text-xs text-slate-400">
+                      <div className="rounded border border-[#232A36] bg-[#0E1117] p-3.5">
+                        <div className="flex items-center justify-between text-xs text-[#9AA4B2]">
                           <span className="flex items-center gap-1.5">
-                            <Wallet className="h-3.5 w-3.5 text-emerald-400" />
+                            <Wallet size={14} weight="regular" className="text-[#9AA4B2]" />
                             Sub #{activeSubId} On-Chain Balance
                           </span>
                         </div>
-                        <div className="mt-1.5 font-mono text-2xl font-bold text-white">
-                          {sandbox ? `${stroopsToXlm(subBalance)} XLM` : "—"}
+                        <div className="mt-2 font-mono text-2xl font-semibold text-[#E8ECF1]">
+                          {sandbox && syncingRpc && !config ? (
+                            <div className="h-7 w-28 animate-pulse rounded-[2px] bg-[#232A36]" />
+                          ) : sandbox ? (
+                            `${stroopsToXlm(subBalance)} XLM`
+                          ) : (
+                            "0 XLM"
+                          )}
                         </div>
                         <div className="mt-2.5 flex items-center gap-2">
                           <input
@@ -1022,49 +1037,55 @@ export default function App() {
                             min={1}
                             value={depositAmountXlm}
                             onChange={(e) => setDepositAmountXlm(e.target.value)}
-                            className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100"
+                            className="w-20 rounded border border-[#232A36] bg-[#1A1F28] px-2 py-1.5 font-mono text-xs text-[#E8ECF1] focus:border-[#4B586E] focus:outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => void handleDepositToMuxed()}
                             disabled={!sandbox || Boolean(busyAction)}
-                            className="flex-1 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 transition hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex-1 rounded border border-[#1F4A3A] bg-[#0F241D] px-2.5 py-1.5 text-xs font-medium text-[#6EE7B7] transition-colors duration-150 hover:border-[#2C6852] hover:bg-[#143026] disabled:cursor-not-allowed disabled:opacity-40"
                           >
-                            {busyAction === "deposit" ? "Depositing…" : "Deposit XLM to W..."}
+                            {busyAction === "deposit" ? "Depositing..." : "Deposit XLM to W..."}
                           </button>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-3.5">
-                        <div className="flex items-center justify-between text-xs text-slate-400">
+                      <div className="rounded border border-[#232A36] bg-[#0E1117] p-3.5">
+                        <div className="flex items-center justify-between text-xs text-[#9AA4B2]">
                           <span>Agent Rolling Window Cap</span>
-                          <span className="font-mono text-[11px] text-slate-500">
+                          <span className="font-mono text-[11px] text-[#6B7585]">
                             {policy ? `${policy.windowSecs}s window` : "Not bound"}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex items-baseline justify-between font-mono">
-                          <span className="text-xl font-bold text-cyan-300">
-                            {sandbox ? stroopsToXlm(windowSpent) : "0"}
-                          </span>
-                          <span className="text-xs text-slate-400">
-                            / {policy ? stroopsToXlm(policy.windowLimit) : "40"} XLM
-                          </span>
+                        <div className="mt-2 flex items-baseline justify-between font-mono">
+                          {sandbox && syncingRpc && !config ? (
+                            <div className="h-7 w-32 animate-pulse rounded-[2px] bg-[#232A36]" />
+                          ) : (
+                            <>
+                              <span className="text-xl font-semibold text-[#E8ECF1]">
+                                {sandbox ? stroopsToXlm(windowSpent) : "0"}
+                              </span>
+                              <span className="text-xs text-[#6B7585]">
+                                / {policy ? stroopsToXlm(policy.windowLimit) : "40"} XLM
+                              </span>
+                            </>
+                          )}
                         </div>
-                        <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
+                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-[2px] bg-[#1A1F28]">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
+                            className={`h-full rounded-[2px] transition-all duration-150 ${
                               windowPct >= 100
-                                ? "bg-red-500"
+                                ? "bg-[#C94454]"
                                 : windowPct >= 75
-                                  ? "bg-amber-500"
-                                  : "bg-cyan-500"
+                                  ? "bg-[#D99B26]"
+                                  : "bg-[#10B981]"
                             }`}
                             style={{ width: `${windowPct}%` }}
                           />
                         </div>
-                        <p className="mt-1.5 text-[11px] text-slate-500">
-                          Tracked inside <code className="text-slate-300">__check_auth</code> —
-                          blocks split-tx cap bypasses.
+                        <p className="mt-2 text-[11px] text-[#6B7585]">
+                          Tracked inside <code className="font-mono text-[#9AA4B2]">__check_auth</code> to
+                          prevent split-transaction cap bypasses.
                         </p>
                       </div>
                     </div>
@@ -1072,26 +1093,26 @@ export default function App() {
                 </section>
 
                 {/* PANEL 2: Autonomous AI Agent x402 Gateway */}
-                <section className="rounded-2xl border border-slate-800/90 bg-[#0C1322]/90 p-5 shadow-xl shadow-black/30">
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3.5">
+                <section className="rounded border border-[#232A36] bg-[#12151B] p-5">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#232A36] pb-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400">
-                        <Bot className="h-4 w-4" />
+                      <div className="flex h-8 w-8 items-center justify-center rounded border border-[#232A36] bg-[#1A1F28] text-[#9AA4B2]">
+                        <Robot size={16} weight="regular" />
                       </div>
                       <div>
-                        <h2 className="text-sm font-semibold text-slate-100">
-                          Panel 2 — Autonomous AI Agent x402 Gateway
+                        <h2 className="text-sm font-semibold text-[#E8ECF1]">
+                          Panel 2: Autonomous AI Agent x402 Gateway
                         </h2>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-[#6B7585]">
                           Live HTTP 402 paywall at{" "}
-                          <code className="text-sky-300">/api/x402/signal</code> · Facilitator
-                          sponsors gas on Testnet
+                          <code className="font-mono text-[#9AA4B2]">/api/x402/signal</code>.
+                          Facilitator sponsors fees on Testnet.
                         </p>
                       </div>
                     </div>
                     {isLockedDown && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-red-300">
-                        <Lock className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#5C232C] bg-[#261216] px-2 py-0.5 font-mono text-[10px] font-medium text-[#F08A96]">
+                        <Lock size={12} weight="regular" />
                         HOT LANE FROZEN
                       </span>
                     )}
@@ -1102,27 +1123,27 @@ export default function App() {
                       type="button"
                       onClick={() => void executeX402Signal("standard", "HotEd25519")}
                       disabled={!sandbox || Boolean(busyAction)}
-                      className={`group flex flex-col items-start rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                      className={`flex flex-col items-start rounded border p-4 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
                         isLockedDown
-                          ? "border-red-500/30 bg-red-950/20 hover:border-red-500/50"
-                          : "border-slate-700/90 bg-slate-950/70 hover:border-cyan-500/50 hover:bg-slate-900"
+                          ? "border-[#5C232C] bg-[#261216]/50 hover:border-[#7A2F3A]"
+                          : "border-[#232A36] bg-[#0E1117] hover:border-[#3A4659] hover:bg-[#1A1F28]"
                       }`}
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
-                          15 XLM · HotEd25519
+                        <span className="rounded-[2px] border border-[#1F4A3A] bg-[#0F241D] px-2 py-0.5 font-mono text-[11px] font-medium text-[#6EE7B7]">
+                          15 XLM / HotEd25519
                         </span>
                         {busyAction === "x402-standard-HotEd25519" && (
-                          <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                          <CircleNotch size={15} weight="regular" className="animate-spin text-[#9AA4B2]" />
                         )}
                       </div>
-                      <span className="mt-2.5 text-sm font-semibold text-white">
-                        Fetch Standard Signal — 15 XLM
+                      <span className="mt-2.5 text-sm font-semibold text-[#E8ECF1]">
+                        Fetch Standard Signal (15 XLM)
                       </span>
-                      <span className="mt-1 text-xs text-slate-400">
+                      <span className="mt-1 text-xs leading-relaxed text-[#6B7585]">
                         {isLockedDown
-                          ? "Click to prove Q-Day Lockdown rejects even 15 XLM HotEd25519 on-chain."
-                          : "Calls #1 & #2 pass (15, 30 XLM). Call #3 (45 > 40 XLM) blocks & triggers ML-DSA-65 escalation."}
+                          ? "Submit to verify Q-Day Lockdown rejects even 15 XLM HotEd25519 on-chain."
+                          : "Calls 1 and 2 pass (15, 30 XLM). Call 3 (45 > 40 XLM) blocks and prompts ML-DSA-65 escalation."}
                       </span>
                     </button>
 
@@ -1130,41 +1151,41 @@ export default function App() {
                       type="button"
                       onClick={() => void executeX402Signal("deep-audit", "HotEd25519")}
                       disabled={!sandbox || Boolean(busyAction)}
-                      className="group flex flex-col items-start rounded-xl border border-slate-700/90 bg-slate-950/70 p-4 text-left transition hover:border-amber-500/50 hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="flex flex-col items-start rounded border border-[#232A36] bg-[#0E1117] p-4 text-left transition-colors duration-150 hover:border-[#523E19] hover:bg-[#1A1F28] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
-                          60 XLM · Over Cap
+                        <span className="rounded-[2px] border border-[#523E19] bg-[#251D0F] px-2 py-0.5 font-mono text-[11px] font-medium text-[#F2C36B]">
+                          60 XLM / Over Cap
                         </span>
                         {busyAction === "x402-deep-audit-HotEd25519" && (
-                          <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                          <CircleNotch size={15} weight="regular" className="animate-spin text-[#F2C36B]" />
                         )}
                       </div>
-                      <span className="mt-2.5 text-sm font-semibold text-white">
-                        Fetch Deep Audit — 60 XLM
+                      <span className="mt-2.5 text-sm font-semibold text-[#E8ECF1]">
+                        Fetch Deep Audit (60 XLM)
                       </span>
-                      <span className="mt-1 text-xs text-slate-400">
-                        Exceeds 40 XLM agent cap immediately → proves on-chain rejection &amp;
-                        surfaces ML-DSA-65 Hybrid co-sign.
+                      <span className="mt-1 text-xs leading-relaxed text-[#6B7585]">
+                        Exceeds the 40 XLM agent cap immediately, triggering on-chain rejection and
+                        ML-DSA-65 Hybrid co-signing.
                       </span>
                     </button>
                   </div>
 
                   {/* Inline Amber Escalation Callout */}
                   {pendingEscalation && (
-                    <div className="mt-4 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4">
+                    <div className="mt-4 rounded border border-[#523E19] bg-[#251D0F]/70 p-4">
                       <div className="flex items-start gap-3">
-                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                        <ShieldWarning size={18} weight="regular" className="mt-0.5 shrink-0 text-[#F2C36B]" />
                         <div className="flex-1 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-amber-200">
+                            <h3 className="text-sm font-semibold text-[#F2C36B]">
                               HTTP 402 Escalation Required ({pendingEscalation.priceXlm} XLM)
                             </h3>
-                            <code className="rounded bg-amber-950/80 px-2 py-0.5 font-mono text-[11px] text-amber-300">
+                            <code className="rounded-[2px] border border-[#523E19] bg-[#1A140A] px-2 py-0.5 font-mono text-[11px] text-[#F2C36B]">
                               {pendingEscalation.sorobanError}
                             </code>
                           </div>
-                          <p className="text-xs leading-relaxed text-amber-100/90">
+                          <p className="text-xs leading-relaxed text-[#E8ECF1]">
                             {pendingEscalation.reason}
                           </p>
                           <button
@@ -1176,12 +1197,12 @@ export default function App() {
                               })
                             }
                             disabled={Boolean(busyAction)}
-                            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
+                            className="inline-flex items-center gap-2 rounded border border-[#D99B26] bg-[#D99B26] px-4 py-2 text-xs font-semibold text-[#0B0D10] transition-colors duration-150 hover:bg-[#E5A938] disabled:opacity-60"
                           >
                             {busyAction?.endsWith("-Hybrid") ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <CircleNotch size={15} weight="regular" className="animate-spin" />
                             ) : (
-                              <Shield className="h-4 w-4" />
+                              <Shield size={15} weight="regular" />
                             )}
                             Co-Sign with Post-Quantum ML-DSA-65 (FIPS 204)
                           </button>
@@ -1192,46 +1213,46 @@ export default function App() {
 
                   {/* Unlocked Protected Signal Preview */}
                   {lastSignal !== null && (
-                    <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
-                      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                        <CheckCircle2 className="h-4 w-4" />
+                    <div className="mt-4 rounded border border-[#1F4A3A] bg-[#0F241D]/50 p-3.5">
+                      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#6EE7B7]">
+                        <Check size={14} weight="regular" />
                         HTTP 200 Unlocked Institutional Signal Payload
                       </div>
-                      <pre className="max-h-48 overflow-auto rounded-lg border border-slate-800 bg-slate-950/90 p-2.5 font-mono text-[11px] text-slate-200">
+                      <pre className="max-h-48 overflow-auto rounded border border-[#232A36] bg-[#0B0D10] p-2.5 font-mono text-[11px] text-[#C4CDD8]">
                         {JSON.stringify(lastSignal, null, 2)}
                       </pre>
                     </div>
                   )}
                 </section>
 
-                {/* PANEL 3: Red Q-Day Circuit Breaker & PQ Key Rotation */}
+                {/* PANEL 3: Q-Day Circuit Breaker & PQ Key Rotation */}
                 <section
-                  className={`rounded-2xl border p-5 shadow-xl shadow-black/30 transition ${
+                  className={`rounded border p-5 transition-colors duration-150 ${
                     isLockedDown
-                      ? "border-red-500/70 bg-gradient-to-br from-red-950/50 via-[#190B12] to-[#0C1322]"
-                      : "border-red-500/30 bg-[#0C1322]/90"
+                      ? "border-[#7A2F3A] bg-[#1C1014]"
+                      : "border-[#232A36] bg-[#12151B]"
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/20 pb-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232A36] pb-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/20 text-red-400">
-                        <AlertOctagon className="h-4 w-4" />
+                      <div className="flex h-8 w-8 items-center justify-center rounded border border-[#5C232C] bg-[#261216] text-[#F08A96]">
+                        <Prohibit size={16} weight="regular" />
                       </div>
                       <div>
-                        <h2 className="text-sm font-semibold text-slate-100">
-                          Panel 3 — Q-Day Circuit Breaker &amp; PQ Key Rotation
+                        <h2 className="text-sm font-semibold text-[#E8ECF1]">
+                          Panel 3: Q-Day Circuit Breaker and PQ Key Rotation
                         </h2>
-                        <p className="text-xs text-slate-400">
-                          Emergency global freeze of all Ed25519 hot lanes + post-quantum key
-                          rotation (strictly ML-DSA-65)
+                        <p className="text-xs text-[#6B7585]">
+                          Global freeze of all Ed25519 hot lanes and post-quantum key rotation
+                          (strictly ML-DSA-65)
                         </p>
                       </div>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ${
+                      className={`rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                         isLockedDown
-                          ? "bg-red-500 text-white"
-                          : "border border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                          ? "border-[#B93848] bg-[#B93848] text-[#F8FAFC]"
+                          : "border-[#1F4A3A] bg-[#0F241D] text-[#6EE7B7]"
                       }`}
                     >
                       {isLockedDown ? "Q-DAY LOCKDOWN (PQ-Only)" : "ACTIVE (Hot Lane + Hybrid)"}
@@ -1244,12 +1265,12 @@ export default function App() {
                         type="button"
                         onClick={() => void handleToggleQDayLockdown(true)}
                         disabled={!sandbox || Boolean(busyAction)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-900/40 transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-45"
+                        className="inline-flex items-center gap-2 rounded border border-[#B93848] bg-[#B93848] px-4 py-2 text-xs font-semibold text-[#F8FAFC] transition-colors duration-150 hover:bg-[#C94454] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         {busyAction === "qday-lock" ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <CircleNotch size={15} weight="regular" className="animate-spin" />
                         ) : (
-                          <Lock className="h-4 w-4" />
+                          <Lock size={15} weight="regular" />
                         )}
                         Trigger Q-Day Lockdown (ML-DSA-65)
                       </button>
@@ -1258,12 +1279,12 @@ export default function App() {
                         type="button"
                         onClick={() => void handleToggleQDayLockdown(false)}
                         disabled={!sandbox || Boolean(busyAction)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-45"
+                        className="inline-flex items-center gap-2 rounded border border-[#1F4A3A] bg-[#0F241D] px-4 py-2 text-xs font-semibold text-[#6EE7B7] transition-colors duration-150 hover:border-[#2C6852] hover:bg-[#143026] disabled:opacity-45"
                       >
                         {busyAction === "qday-lift" ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <CircleNotch size={15} weight="regular" className="animate-spin" />
                         ) : (
-                          <Unlock className="h-4 w-4" />
+                          <LockOpen size={15} weight="regular" />
                         )}
                         Lift Q-Day Lockdown (ML-DSA-65)
                       </button>
@@ -1273,12 +1294,12 @@ export default function App() {
                       type="button"
                       onClick={() => void handleRotatePqKey()}
                       disabled={!sandbox || Boolean(busyAction)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex items-center gap-2 rounded border border-[#2A3342] bg-[#1A1F28] px-4 py-2 text-xs font-medium text-[#E8ECF1] transition-colors duration-150 hover:border-[#3A4659] hover:bg-[#232A36] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {busyAction === "rotate-pq" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <CircleNotch size={15} weight="regular" className="animate-spin" />
                       ) : (
-                        <KeyRound className="h-4 w-4" />
+                        <Key size={15} weight="regular" />
                       )}
                       Rotate PQ Key Commitment (ML-DSA-65)
                     </button>
@@ -1286,12 +1307,14 @@ export default function App() {
                 </section>
               </div>
 
-              {/* RIGHT COLUMN — LIVE WIRE & TELEMETRY (5 cols) */}
+              {/* RIGHT COLUMN: LIVE WIRE & TELEMETRY (5 cols) */}
               <div className="space-y-5 lg:col-span-5">
                 <WireInspector events={wireEvents} onClear={() => setWireEvents([])} />
                 <TelemetryCard
                   telemetry={telemetry}
-                  pqCommitmentHex={sandbox?.pqKeypair.commitmentHex ?? testnetProof.publicKeys.onChainPqCommitmentHex}
+                  pqCommitmentHex={
+                    sandbox?.pqKeypair.commitmentHex ?? testnetProof.publicKeys.onChainPqCommitmentHex
+                  }
                   pqGeneration={sandbox?.session.pqGeneration}
                 />
               </div>
@@ -1299,6 +1322,8 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <LegalFooter />
     </div>
   );
 }
